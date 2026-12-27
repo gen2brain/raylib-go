@@ -184,3 +184,9 @@ const (
 
 // FramebufferAttachTextureType type
 type FramebufferAttachTextureType = int32
+
+// Face culling modes for SetCullFace (rlCullMode).
+const (
+	CullFaceFront int32 = 0
+	CullFaceBack  int32 = 1
+)
