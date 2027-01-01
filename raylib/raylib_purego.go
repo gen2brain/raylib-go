@@ -3361,7 +3361,7 @@ func UpdateMeshBuffer(mesh Mesh, index int, data []byte, offset int) {
 
 // UnloadMesh - Unload mesh data from CPU and GPU
 func UnloadMesh(mesh *Mesh) {
-	unloadMesh.Call(nil, &mesh)
+	unloadMesh.Call(nil, mesh)
 }
 
 // DrawMesh - Draw a 3d mesh with material and transform
