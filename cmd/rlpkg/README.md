@@ -146,7 +146,7 @@ rlpkg package --os ios --name "My Game" --id com.example.game --sign dev.p12 --p
 
 #### WebAssembly
 
-A directory `<exe>/` ready to serve: `index.html`, the raylib module (`raylib.js`, `raylib.wasm`, WebGL 2 with the `es3` tag), the loader `raylib-go.js`, the program as `app.wasm` and Go's `wasm_exec.js`.
+A directory `<exe>/` ready to serve: `index.html`, the icon as `icon.png`, the raylib module (`raylib.js`, `raylib.wasm`, WebGL 2 with the `es3` tag), the loader `raylib-go.js`, the program as `app.wasm` and Go's `wasm_exec.js`.
 `rlpkg serve` is a static server for it; any web server works.
 `--tinygo` builds `app.wasm` with [TinyGo](https://tinygo.org) and ships its `wasm_exec.js`.
 

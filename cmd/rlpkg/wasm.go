@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/gen2brain/raylib-go/cmd/rlpkg/internal/icon"
 )
 
 //go:embed wasm/index.html
@@ -66,6 +68,18 @@ func packageJS(c *config) error {
 		page = strings.Replace(page, "assets: null", "assets: 'resources.tar.gz'", 1)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(page), 0o644); err != nil {
+		return err
+	}
+
+	img, err := c.loadIcon()
+	if err != nil {
+		return err
+	}
+	favicon, err := icon.PNG(icon.Resize(img, 256))
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "icon.png"), favicon, 0o644); err != nil {
 		return err
 	}
 
