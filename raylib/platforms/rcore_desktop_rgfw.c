@@ -458,6 +458,9 @@ static int mg_axisConvertTable[] = {
 
 static KeyboardKey ConvertScancodeToKey(u32 keycode);
 void RemapMouseToTouch(int touchAction);
+#if defined(PLATFORM_WEB_RGFW)
+static EM_BOOL EmscriptenTouchCallback(int eventType, const EmscriptenTouchEvent *touchEvent, void *userData);
+#endif
 
 // ---------------------------------------------------------------------------------
 // RGFW Callbacks (instead of the older polling)
@@ -778,9 +781,7 @@ void ToggleFullscreen(void)
         CORE.Window.previousPosition.y = currentPosition.y;
         CORE.Window.previousScreen = CORE.Window.screen;
 
-        RGFW_monitor *currentMonitor = RGFW_window_getMonitor(platform.window);
-        RGFW_monitor_scaleToWindow(currentMonitor, platform.window);
-        RGFW_window_setFullscreen(platform.window, 1);
+        RGFW_window_setFullscreen(platform.window, RGFW_fullscreenExclusive);
     }
     else
     {
@@ -788,7 +789,7 @@ void ToggleFullscreen(void)
 
         // Update the window position right away
         CORE.Window.position = CORE.Window.previousPosition;
-        RGFW_window_setFullscreen(platform.window, 0);
+        RGFW_window_setFullscreen(platform.window, RGFW_fullscreenNone);
         RGFW_window_move(platform.window, CORE.Window.position.x, CORE.Window.position.y);
         RGFW_window_resize(platform.window, CORE.Window.previousScreen.width, CORE.Window.previousScreen.height);
     }
@@ -1290,14 +1291,17 @@ float GetMonitorPixelRatio(void)
 void SetClipboardText(const char *text)
 {
     // add 1 for null terminator
-    RGFW_writeClipboard(text, strlen(text)+1);
+    RGFW_dataTransfer data = { text, strlen(text) + 1, RGFW_dataText };
+    RGFW_writeClipboard(&data);
 }
 
 // Get clipboard text content
 // NOTE: returned string is allocated and freed by RGFW
 const char *GetClipboardText(void)
 {
-    return RGFW_readClipboard(NULL);
+    const RGFW_dataTransfer *data = RGFW_readClipboardString();
+
+    return (data != NULL)? data->data : NULL;
 }
 
 #if SUPPORT_CLIPBOARD_IMAGE
@@ -1584,7 +1588,7 @@ void PollInputEvents(void)
     for (int i = 0; i < MAX_TOUCH_POINTS; i++) CORE.Input.Touch.previousTouchState[i] = CORE.Input.Touch.currentTouchState[i];
 
     // Map touch position to mouse position for convenience
-    CORE.Input.Touch.position[0] = CORE.Input.Mouse.currentPosition;
+    if (CORE.Input.Touch.pointCount == 0) CORE.Input.Touch.position[0] = CORE.Input.Mouse.currentPosition;
 
     // Register previous keys states
     // NOTE: Android supports up to 260 keys
@@ -1711,6 +1715,12 @@ void PollInputEvents(void)
 int InitPlatform(void)
 {
     // Initialize RGFW internal global state, only required systems
+    if (RGFW_init((CORE.Window.title != 0)? CORE.Window.title : " ", RGFW_initOpenGL) < 0)
+    {
+        TRACELOG(LOG_WARNING, "RGFW: Failed to initialize RGFW");
+        return -1;
+    }
+
     unsigned int flags = RGFW_windowCenter | RGFW_windowAllowDND;
 
     if (FLAG_IS_SET(CORE.Window.flags, FLAG_WINDOW_UNDECORATED)) FLAG_SET(flags, RGFW_windowNoBorder);
@@ -1731,13 +1741,7 @@ int InitPlatform(void)
     // NOTE: Keeping original screen size for toggle
     if (FLAG_IS_SET(CORE.Window.flags, FLAG_FULLSCREEN_MODE))
     {
-        FLAG_SET(flags, RGFW_windowFullscreen);
-        int result = RGFW_init();
-        if (result != 0)
-        {
-            TRACELOG(LOG_WARNING, "RGFW: Failed to initialize RGFW");
-            return -1;
-        }
+        FLAG_SET(flags, RGFW_windowFullscreenExclusive);
 
         // NOTE: Fullscreen applications default to the primary monitor
         RGFW_monitor *monitor = RGFW_getPrimaryMonitor();
@@ -1773,7 +1777,7 @@ int InitPlatform(void)
 
     if (FLAG_IS_SET(CORE.Window.flags, FLAG_BORDERLESS_WINDOWED_MODE))
     {
-        FLAG_SET(flags, RGFW_windowedFullscreen);
+        FLAG_SET(flags, RGFW_windowNoBorder | RGFW_windowMaximize);
     }
 
     if (FLAG_IS_SET(CORE.Window.flags, FLAG_WINDOW_HIGHDPI))
@@ -1856,7 +1860,7 @@ int InitPlatform(void)
     // NOTE: RGFW's exit key is distinct from raylib's exit key and
     // must be set to NULL to not interfere
     RGFW_window_setExitKey(platform.window, RGFW_keyNULL);
-    RGFW_window_makeCurrentWindow_OpenGL(platform.window);
+    RGFW_window_makeCurrentContext_OpenGL(platform.window);
 
     //----------------------------------------------------------------------------
 
@@ -1939,6 +1943,17 @@ int InitPlatform(void)
     RGFW_setEventCallback(RGFW_mouseMotion, RGFW_cb_mousemotionfunc);
     RGFW_setEventCallback(RGFW_keyPressed, (RGFW_genericFunc)RGFW_cb_keyfunc);
     RGFW_setEventCallback(RGFW_keyReleased, (RGFW_genericFunc)RGFW_cb_keyfunc);
+
+#if defined(PLATFORM_WEB_RGFW)
+    emscripten_set_touchstart_callback("#canvas", NULL, 1, NULL);
+    emscripten_set_touchend_callback("#canvas", NULL, 1, NULL);
+    emscripten_set_touchmove_callback("#canvas", NULL, 1, NULL);
+    emscripten_set_touchcancel_callback("#canvas", NULL, 1, NULL);
+    emscripten_set_touchstart_callback("#canvas", NULL, 1, EmscriptenTouchCallback);
+    emscripten_set_touchend_callback("#canvas", NULL, 1, EmscriptenTouchCallback);
+    emscripten_set_touchmove_callback("#canvas", NULL, 1, EmscriptenTouchCallback);
+    emscripten_set_touchcancel_callback("#canvas", NULL, 1, EmscriptenTouchCallback);
+#endif
 
     TRACELOG(LOG_INFO, "DISPLAY: Device initialized successfully %s",
         FLAG_IS_SET(CORE.Window.flags, FLAG_WINDOW_HIGHDPI)? "(HighDPI)" : "");
@@ -2044,6 +2059,8 @@ void ClosePlatform(void)
     if (platform.surfacePixels != NULL) RL_FREE(platform.surfacePixels);
     if (platform.surface != NULL) RGFW_surface_free(platform.surface);
 #endif
+
+    RGFW_deinit();
 }
 
 // Keycode mapping
@@ -2053,6 +2070,60 @@ static KeyboardKey ConvertScancodeToKey(u32 keycode)
 
     return (KeyboardKey)RGFW_keyConvertTable[keycode];
 }
+
+#if defined(PLATFORM_WEB_RGFW)
+static EM_BOOL EmscriptenTouchCallback(int eventType, const EmscriptenTouchEvent *touchEvent, void *userData)
+{
+    bool released = ((eventType == EMSCRIPTEN_EVENT_TOUCHEND) || (eventType == EMSCRIPTEN_EVENT_TOUCHCANCEL));
+    int eventCount = 0;
+    int pointCount = 0;
+    Vector2 position = { 0 };
+
+    double canvasWidth = 0.0;
+    double canvasHeight = 0.0;
+    emscripten_get_element_css_size("#canvas", &canvasWidth, &canvasHeight);
+
+#if SUPPORT_GESTURES_SYSTEM
+    GestureEvent gestureEvent = { 0 };
+
+    if (eventType == EMSCRIPTEN_EVENT_TOUCHSTART) gestureEvent.touchAction = TOUCH_ACTION_DOWN;
+    else if (eventType == EMSCRIPTEN_EVENT_TOUCHEND) gestureEvent.touchAction = TOUCH_ACTION_UP;
+    else if (eventType == EMSCRIPTEN_EVENT_TOUCHMOVE) gestureEvent.touchAction = TOUCH_ACTION_MOVE;
+    else if (eventType == EMSCRIPTEN_EVENT_TOUCHCANCEL) gestureEvent.touchAction = TOUCH_ACTION_CANCEL;
+#endif
+
+    for (int i = 0; (i < touchEvent->numTouches) && (eventCount < MAX_TOUCH_POINTS); i++)
+    {
+        position.x = (float)touchEvent->touches[i].targetX*((float)GetScreenWidth()/(float)canvasWidth);
+        position.y = (float)touchEvent->touches[i].targetY*((float)GetScreenHeight()/(float)canvasHeight);
+
+#if SUPPORT_GESTURES_SYSTEM
+        gestureEvent.pointId[eventCount] = touchEvent->touches[i].identifier;
+        gestureEvent.position[eventCount].x = position.x/(float)GetScreenWidth();
+        gestureEvent.position[eventCount].y = position.y/(float)GetScreenHeight();
+#endif
+        eventCount++;
+
+        if (released && touchEvent->touches[i].isChanged) continue;
+
+        CORE.Input.Touch.pointId[pointCount] = touchEvent->touches[i].identifier;
+        CORE.Input.Touch.position[pointCount] = position;
+        pointCount++;
+    }
+
+    CORE.Input.Touch.pointCount = pointCount;
+    for (int i = 0; i < MAX_TOUCH_POINTS; i++) CORE.Input.Touch.currentTouchState[i] = (i < pointCount);
+
+    if (eventCount == 1) CORE.Input.Mouse.currentPosition = position;
+
+#if SUPPORT_GESTURES_SYSTEM
+    gestureEvent.pointCount = eventCount;
+    ProcessGestureEvent(gestureEvent);
+#endif
+
+    return 1;
+}
+#endif
 
 // assign mouse to touches
 // 0-TOUCH_ACTION_UP, 1-TOUCH_ACTION_DOWN, 2-TOUCH_ACTION_MOVE
