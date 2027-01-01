@@ -128,7 +128,7 @@ export async function run({ wasm = 'app.wasm', canvas = document.getElementById(
 
   let goBuf, goView, cBuf, cView;
   const goMem = () => {
-    const b = go._inst.exports.mem.buffer;
+    const b = (go._inst.exports.mem ?? go._inst.exports.memory).buffer;
     if (b !== goBuf) { goBuf = b; goView = new Uint8Array(b); }
     return goView;
   };

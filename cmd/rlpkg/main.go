@@ -66,6 +66,7 @@ type config struct {
 	build       int
 	icon        string
 	tags        []string
+	tinygo      bool
 	ldflags     string
 	cgo         bool
 	debug       bool
@@ -188,6 +189,7 @@ func newFlagSet(c *config) *flag.FlagSet {
 	fs.StringVar(&c.ldflags, "ldflags", "", "extra linker `flags`")
 	fs.BoolVar(&c.cgo, "cgo", false, "build with cgo (default: go env CGO_ENABLED for the host platform, off when cross-compiling)")
 	fs.BoolVar(&c.debug, "debug", false, "keep symbols, debug info and file paths")
+	fs.BoolVar(&c.tinygo, "tinygo", false, "js: build the program with TinyGo")
 	fs.BoolVar(&c.console, "console", false, "windows: build a console application")
 	fs.BoolVar(&c.install, "install", false, "android, ios: install on the connected device")
 	fs.BoolVar(&c.simulator, "simulator", false, "ios: build for the simulator")

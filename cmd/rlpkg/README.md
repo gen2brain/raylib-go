@@ -48,6 +48,7 @@ rlpkg staple <app>
  | `--ldflags`                                          |                     | extra linker flags                                                                                             |
  | `--cgo`                                              |                     | build with cgo (default: `go env CGO_ENABLED` for the host platform, off when cross-compiling)                 |
  | `--debug`                                            |                     | keep symbols, debug info and file paths; otherwise `-trimpath -ldflags "-s -w"`                                |
+ | `--tinygo`                                           |                     | js: build the program with TinyGo                                                                              |
  | `--console`                                          |                     | windows: console application                                                                                   |
  | `--orientation`                                      | see Android, iOS    | android, ios: `landscape`, `portrait`, `any`                                                                   |
  | `--format`                                           | linux: `targz`      | linux: comma list of `targz`, `deb`, `rpm`; windows: `msix`, written next to the `.exe`; android: `apk`, `aab` |
@@ -147,6 +148,7 @@ rlpkg package --os ios --name "My Game" --id com.example.game --sign dev.p12 --p
 
 A directory `<exe>/` ready to serve: `index.html`, the raylib module (`raylib.js`, `raylib.wasm`, WebGL 2 with the `es3` tag), the loader `raylib-go.js`, the program as `app.wasm` and Go's `wasm_exec.js`.
 `rlpkg serve` is a static server for it; any web server works.
+`--tinygo` builds `app.wasm` with [TinyGo](https://tinygo.org) and ships its `wasm_exec.js`.
 
 ```sh
 rlpkg package --os js --name "My Game" ./cmd/game

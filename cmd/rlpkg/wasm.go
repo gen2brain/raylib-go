@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -23,8 +24,11 @@ func packageJS(c *config) error {
 		return err
 	}
 
-	env := []string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}
-	if err := goBuildWith(c, env, filepath.Join(dir, "app.wasm"), nil, nil, nil); err != nil {
+	build, root := goBuildJS, []string{"go", "env", "GOROOT"}
+	if c.tinygo {
+		build, root = tinygoBuildJS, []string{"tinygo", "env", "TINYGOROOT"}
+	}
+	if err := build(c, filepath.Join(dir, "app.wasm")); err != nil {
 		return err
 	}
 
@@ -65,16 +69,7 @@ func packageJS(c *config) error {
 		return err
 	}
 
-	goroot, err := exec.Command("go", "env", "GOROOT").Output()
-	if err != nil {
-		return err
-	}
-	root := strings.TrimSpace(string(goroot))
-	execJS := filepath.Join(root, "lib", "wasm", "wasm_exec.js")
-	if _, err := os.Stat(execJS); err != nil {
-		execJS = filepath.Join(root, "misc", "wasm", "wasm_exec.js")
-	}
-	data, err := os.ReadFile(execJS)
+	data, err := wasmExec(root)
 	if err != nil {
 		return err
 	}
@@ -84,4 +79,37 @@ func packageJS(c *config) error {
 
 	fmt.Fprintln(os.Stderr, dir)
 	return nil
+}
+
+func goBuildJS(c *config, out string) error {
+	return goBuildWith(c, []string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, out, nil, nil, nil)
+}
+
+func tinygoBuildJS(c *config, out string) error {
+	args := []string{"build", "-target", "wasm", "-o", out, "-tags", strings.Join(append(slices.Clone(c.tags), "nocgo"), ",")}
+	if !c.debug {
+		args = append(args, "-no-debug")
+	}
+	if c.ldflags != "" {
+		args = append(args, "-ldflags", c.ldflags)
+	}
+	cmd := exec.Command("tinygo", append(args, c.pkg)...)
+	cmd.Stdout = os.Stderr
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+func wasmExec(env []string) ([]byte, error) {
+	out, err := exec.Command(env[0], env[1:]...).Output()
+	if err != nil {
+		return nil, err
+	}
+	root := strings.TrimSpace(string(out))
+	var data []byte
+	for _, dir := range []string{"targets", "lib/wasm", "misc/wasm"} {
+		if data, err = os.ReadFile(filepath.Join(root, dir, "wasm_exec.js")); err == nil {
+			break
+		}
+	}
+	return data, err
 }
