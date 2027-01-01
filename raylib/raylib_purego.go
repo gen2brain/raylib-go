@@ -3345,9 +3345,15 @@ func DrawBillboardPro(camera Camera, texture Texture2D, source Rectangle, positi
 	drawBillboardPro.Call(nil, &camera, &texture, &source, &position, &up, &size, &origin, &rotation, &tint)
 }
 
+var goMeshes = map[*uint32]struct{}{}
+
 // UploadMesh - Upload mesh vertex data in GPU and provide VAO/VBO ids
 func UploadMesh(mesh *Mesh, dynamic bool) {
+	uploaded := mesh.VboID != nil
 	uploadMesh.Call(nil, &mesh, &dynamic)
+	if !uploaded && mesh.VboID != nil {
+		goMeshes[mesh.VboID] = struct{}{}
+	}
 }
 
 // UpdateMeshBuffer - Update mesh vertex data in GPU for a specific buffer index
@@ -3361,6 +3367,10 @@ func UpdateMeshBuffer(mesh Mesh, index int, data []byte, offset int) {
 
 // UnloadMesh - Unload mesh data from CPU and GPU
 func UnloadMesh(mesh *Mesh) {
+	if _, ok := goMeshes[mesh.VboID]; ok {
+		delete(goMeshes, mesh.VboID)
+		mesh = &Mesh{VaoID: mesh.VaoID, VboID: mesh.VboID}
+	}
 	unloadMesh.Call(nil, mesh)
 }
 
