@@ -1620,6 +1620,7 @@ void PollInputEvents(void)
 
     if ((CORE.Window.eventWaiting) || (IsWindowState(FLAG_WINDOW_MINIMIZED) && !IsWindowState(FLAG_WINDOW_ALWAYS_RUN)))
     {
+        RGFW_waitForEvent(RGFW_eventWaitNext);
         CORE.Time.previous = GetTime();
     }
 
